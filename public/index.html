@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>狼人杀 · 7 人标准局</title>
+  <style>
+    :root{ --bg:#0f1115; --panel:#11131a; --card:#1a1f2b; --muted:#9aa4b2; --text:#e6e8eb; --accent:#6ea8fe; --danger:#ff6b6b; --ok:#2ecc71; --border:#282e3b }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;min-height:100vh}
+    aside{width:360px;background:var(--panel);border-right:1px solid var(--border);padding:14px;display:flex;flex-direction:column;gap:10px}
+    main{flex:1;padding:16px}
+    h2,h3{margin:8px 0}
+    .row{display:flex;gap:8px;align-items:center}
+    input,select{background:#0e1118;border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:8px;outline:none}
+    button{border:0;padding:8px 12px;border-radius:8px;cursor:pointer;color:#06121f;font-weight:600}
+    .btn{background:#e3ecff;color:#031b4e}.btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted)}
+    .btn-primary{background:var(--accent);color:#07121f}.btn-danger{background:var(--danger);color:#fff}
+    #lobby,#room{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px}
+    #roomList{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow:auto}
+    .card{display:flex;justify-content:space-between;align-items:center;background:#141824;border:1px solid var(--border);border-radius:10px;padding:10px}
+    .seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:8px}
+    .seat{background:#121723;border:1px solid var(--border);border-radius:12px;padding:8px;min-height:74px;display:flex;gap:8px;align-items:center}
+    .dead{opacity:.55;text-decoration:line-through}.me{outline:2px solid var(--accent)}
+    #chat{height:220px;overflow:auto;background:#0d111a;border:1px solid var(--border);border-radius:8px;padding:8px}
+    .msg{margin:2px 0}.msg .sys{color:#5bd8ff}.msg .night{color:#d7a1ff}
+    #toast{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9}
+    .toast{padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:#141824;color:var(--text)}
+    .toast.ok{border-color:#0f3a20;background:#0e1a12;color:#9ef5bf}.toast.error{border-color:#4a1d24;background:#1e0c10;color:#ff9aa9}
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="row">
+      <input id="name" placeholder="昵称" style="flex:1" />
+      <button id="btnCreate" class="btn-primary">创建房</button>
+    </div>
+    <div class="row">
+      <input id="roomId" placeholder="房间号" style="flex:1" />
+      <button id="btnJoin" class="btn">加入</button>
+    </div>
+
+    <div id="lobby">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+        <div class="row" style="gap:6px;">
+          <input id="search" placeholder="搜索房号" style="width:160px" />
+          <label class="row" style="gap:6px;color:var(--muted);font-size:13px"><input type="checkbox" id="onlyJoinable" checked/>可加入</label>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button id="btnQuick" class="btn-primary">快速加入</button>
+          <button id="btnRefresh" class="btn-ghost">刷新</button>
+        </div>
+      </div>
+      <div id="roomList"></div>
+    </div>
+
+    <div id="room" style="display:none;">
+      <div class="row" style="justify-content:space-between;align-items:center;">
+        <div class="row" style="gap:6px;">房间 <b id="labRoom"></b></div>
+        <div class="row" style="gap:6px;">
+          <button id="btnToVote" class="btn-ghost" title="房主">开始投票</button>
+        </div>
+      </div>
+      <div class="row" style="gap:6px;margin:6px 0;">
+        <span>你：<b id="labMe"></b><span id="labHost" style="margin-left:6px;padding:2px 6px;border-radius:999px;border:1px solid var(--border);color:var(--muted)">房主</span></span>
+        <span style="padding:2px 6px;border-radius:999px;border:1px solid var(--border);color:var(--muted)">阶段 <span id="labPhase"></span></span>
+        <span style="padding:2px 6px;border-radius:999px;border:1px solid var(--border);color:var(--muted)">第 <span id="labDay"></span> 天</span>
+      </div>
+
+      <div id="seats" class="seats"></div>
+
+      <div id="actions" style="margin-top:8px;"></div>
+
+      <div class="row" style="margin-top:8px;gap:8px;">
+        <select id="voteTarget" style="flex:1"></select>
+        <button id="btnVote" class="btn">投票</button>
+        <button id="btnCount" class="btn-ghost" title="房主">结算</button>
+      </div>
+
+      <div id="chat" style="margin-top:8px;"></div>
+      <div class="row" style="gap:8px;margin-top:6px;">
+        <input id="chatInput" placeholder="消息" style="flex:1;" />
+        <button id="btnSend" class="btn">发送</button>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <h2>历史</h2>
+    <div id="history" style="white-space:pre-line;border:1px solid var(--border);background:var(--card);border-radius:12px;padding:12px;min-height:140px;"></div>
+  </main>
+
+  <div id="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    let me = { id:null, name:'', roomId:'', seat:null, isHost:false };
+    let roomPub = null; let lobbyTimer = null;
+    const $ = s=>document.querySelector(s);
+
+    const nameInput=$('#name'), btnCreate=$('#btnCreate'), roomIdInput=$('#roomId'), btnJoin=$('#btnJoin');
+    const lobby=$('#lobby'), search=$('#search'), joinable=$('#onlyJoinable'), btnRefresh=$('#btnRefresh'), btnQuick=$('#btnQuick'), roomList=$('#roomList');
+    const roomBox=$('#room'), labRoom=$('#labRoom'), labMe=$('#labMe'), labHost=$('#labHost'), labPhase=$('#labPhase'), labDay=$('#labDay');
+    const seatsDiv=$('#seats'), actionsDiv=$('#actions'), voteSel=$('#voteTarget'), btnVote=$('#btnVote'), btnCount=$('#btnCount'), btnToVote=$('#btnToVote');
+    const chatDiv=$('#chat'), chatInput=$('#chatInput'), btnSend=$('#btnSend'); const historyDiv=$('#history'); const toastBox=$('#toast');
+
+    function toast(t, type='ok', ms=2000){ const d=document.createElement('div'); d.className='toast '+(type==='error'?'error':'ok'); d.textContent=t; toastBox.appendChild(d); setTimeout(()=>d.remove(), ms); }
+
+    // ---- Lobby (本地模拟：由客户端从房间字典里筛选；为演示，服务端未提供列表 API，将通过 socket 内存快照推断) ----
+    // 简化：刷新时仅提示用户输入正确房号或通过分享获取；此处显示列表为空占位
+    function renderLobbyEmpty(){ roomList.innerHTML=''; const em=document.createElement('div'); em.className='card'; em.innerHTML='<div><b>暂无房间</b></div>'; roomList.appendChild(em); }
+
+    function renderRoom(pub){
+      roomPub = pub;
+      lobby.style.display='none'; roomBox.style.display='block';
+      labRoom.textContent = pub.roomId; labPhase.textContent = phaseCN(pub.state.phase); labDay.textContent = pub.state.day;
+      const self = pub.players.find(p=>p.id===me.id); if (self){ me.seat=self.seat; me.isHost=(pub.hostId===me.id); labMe.textContent=`${self.name}（${self.seat}）`; labHost.style.display = me.isHost? 'inline-block':'none'; }
+      seatsDiv.innerHTML='';
+      pub.seats.forEach((s,i)=>{
+        const card=document.createElement('div'); card.className='seat'+(s&&!s.alive?' dead':''); if (me.seat===i) card.classList.add('me');
+        card.innerHTML = s? `<b>#${i} ${s.name}</b><div style="color:var(--muted);font-size:12px;">${s.alive?'存活':'阵亡'}</div>` : `<b>#${i}</b><div style="color:var(--muted);font-size:12px;">空位</div>`;
+        seatsDiv.appendChild(card);
+      });
+      voteSel.innerHTML=''; pub.seats.forEach((s,i)=>{ if(s&&s.alive){ const o=document.createElement('option'); o.value=i; o.textContent=`${i} - ${s.name}`; voteSel.appendChild(o);} });
+      renderActions(pub);
+      renderHistory(pub.state.history||[]);
+      btnCount.disabled = !me.isHost || pub.state.phase!=='day-vote';
+      btnToVote.disabled = !me.isHost || pub.state.phase!=='day-discuss';
+    }
+
+    function renderActions(pub){
+      actionsDiv.innerHTML=''; const ph=pub.state.phase;
+      function sel(){ const s=document.createElement('select'); pub.seats.forEach((x,i)=>{ if(x&&x.alive){ const o=document.createElement('option'); o.value=i; o.textContent=`${i} - ${x.name}`; s.appendChild(o);} }); return s; }
+      function btn(t,cb,klass='btn'){ const b=document.createElement('button'); b.textContent=t; b.className=klass; b.onclick=cb; actionsDiv.appendChild(b); }
+
+      if (ph.startsWith('night')){ chatInput.disabled=true; btnSend.disabled=true; }
+      else { chatInput.disabled=false; btnSend.disabled=false; }
+
+      // 守卫
+      if (ph==='night-guard'){ const s=sel(); actionsDiv.append('守：',s); btn('确定',()=>socket.emit('action:guard',{roomId:me.roomId,targetSeat:Number(s.value)}),'btn-primary'); }
+      // 预言
+      if (ph==='night-seer'){ const s=sel(); actionsDiv.append('验：',s); btn('查验',()=>socket.emit('action:seer',{roomId:me.roomId,targetSeat:Number(s.value)}),'btn-primary'); }
+      // 狼刀
+      if (ph==='night-wolf'){ const s=sel(); actionsDiv.append('刀：',s); btn('选择',()=>socket.emit('action:wolfKill',{roomId:me.roomId,targetSeat:Number(s.value)}),'btn-danger'); }
+      // 女巫
+      if (ph==='night-witch'){
+        btn('救',()=>socket.emit('action:witchSave',{roomId:me.roomId,save:true}),'btn');
+        btn('不救',()=>socket.emit('action:witchSave',{roomId:me.roomId,save:false}),'btn-ghost');
+        const s=sel(); actionsDiv.append(s); btn('毒',()=>socket.emit('action:witchPoison',{roomId:me.roomId,targetSeat:Number(s.value)}),'btn-danger');
+      }
+      // 野孩子
+      if (ph==='night-wildchild'){ const s=sel(); actionsDiv.append('偶像：',s); btn('确定',()=>socket.emit('action:wildChildSetIdol',{roomId:me.roomId,targetSeat:Number(s.value)}),'btn-primary'); }
+    }
+
+    function renderHistory(arr){ historyDiv.textContent = arr.map(x=>`• ${new Date(x.t).toLocaleTimeString()}  ${x.msg}`).join('\n'); }
+    function phaseCN(p){ return ({'lobby':'准备','night-guard':'夜-守卫','night-seer':'夜-预言','night-wolf':'夜-狼人','night-witch':'夜-女巫','night-wildchild':'夜-野孩子','dawn':'结算','day-discuss':'讨论','day-vote':'投票','over':'结束'}[p]||p) }
+
+    // ---- 事件绑定 ----
+    btnCreate.onclick = ()=>{ const name=nameInput.value.trim()||`玩家${Math.random().toString().slice(2,6)}`; me.name=name; socket.emit('createRoom', name); };
+    btnJoin.onclick = ()=>{ const name=nameInput.value.trim()||`玩家${Math.random().toString().slice(2,6)}`; const rid=(roomIdInput.value||'').trim().toUpperCase(); if(!rid){ toast('请输入房间号','error'); return; } me.name=name; me.roomId=rid; socket.emit('joinRoom',{roomId:rid,playerName:name}); };
+    btnVote.onclick = ()=> socket.emit('vote:day',{roomId:me.roomId,targetSeat:Number(voteSel.value)});
+    btnCount.onclick = ()=> socket.emit('vote:count',{roomId:me.roomId});
+    btnToVote.onclick = ()=> socket.emit('host:toVote',{roomId:me.roomId});
+    btnSend.onclick = ()=>{ const t=chatInput.value.trim(); if(!t) return; socket.emit('chat:send',{roomId:me.roomId,text:t}); chatInput.value=''; };
+    btnRefresh.onclick = ()=>{ renderLobbyEmpty(); toast('已刷新'); };
+    btnQuick.onclick = ()=>{ toast('没有可加入的公共列表，输入房号加入','error'); };
+
+    // ---- Socket 监听 ----
+    socket.on('roomCreated', (rid)=>{ me.roomId=rid; roomIdInput.value=rid; labRoom.textContent=rid; roomBox.style.display='block'; lobby.style.display='none'; toast('房间已创建'); });
+    socket.on('room:update', pub=> renderRoom(pub));
+    socket.on('turn', ({phase})=> addChat({sys:true,text:`[${phaseCN(phase)}]`}));
+    socket.on('seer:result', ({targetSeat,isWolf})=> addChat({sys:true,text:`验${targetSeat}:${isWolf?'狼':'好'}`}));
+    socket.on('wolf:target', ({targetSeat})=> addChat({night:true,text:`狼刀:${targetSeat}`}));
+    socket.on('game:over', ({winner})=> addChat({sys:true,text:`胜利:${winner==='wolf'?'狼':'好'}`}));
+    socket.on('revealRole', ({role,team,seat})=> addChat({sys:true,text:`你的角色：${role}（${team==='wolf'?'狼':'好'}），座位${seat}`}));
+    socket.on('ask:wwKingRevenge', ()=> renderWWK());
+    socket.on('ask:hunterShoot', ()=> renderHunter());
+    socket.on('error', (m)=> toast('错误：'+m,'error'));
+
+    function renderWWK(){ actionsDiv.innerHTML=''; const s=document.createElement('select'); roomPub.seats.forEach((x,i)=>{ if(x&&x.alive){ const o=document.createElement('option'); o.value=i; o.textContent=`${i} - ${x.name}`; s.appendChild(o);} }); actionsDiv.append('带走：',s); const b=document.createElement('button'); b.className='btn-danger'; b.textContent='确定'; b.onclick=()=> socket.emit('ability:wwKingRevenge',{roomId:me.roomId,targetSeat:Number(s.value)}); actionsDiv.append(b); }
+    function renderHunter(){ actionsDiv.innerHTML=''; const s=document.createElement('select'); roomPub.seats.forEach((x,i)=>{ if(x&&x.alive){ const o=document.createElement('option'); o.value=i; o.textContent=`${i} - ${x.name}`; s.appendChild(o);} }); actionsDiv.append('开枪：',s); const b=document.createElement('button'); b.className='btn-danger'; b.textContent='确定'; b.onclick=()=> socket.emit('ability:hunterShoot',{roomId:me.roomId,targetSeat:Number(s.value)}); actionsDiv.append(b); }
+
+    function addChat(msg){ const d=document.createElement('div'); d.className='msg'; const sys=msg.sys?' sys':''; const night=msg.night?' night':''; d.innerHTML = `<span class="${sys}${night}">${msg.name?(`<b>${msg.name}</b>: `):''}${msg.text}</span>`; chatDiv.appendChild(d); chatDiv.scrollTop=chatDiv.scrollHeight; }
+
+    socket.on('connect', ()=>{ me.id = socket.id; renderLobbyEmpty(); });
+  </script>
+</body>
+</html>

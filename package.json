@@ -1,0 +1,16 @@
+{
+  "name": "werewolf-7p-standard",
+  "version": "1.0.0",
+  "description": "七人版在线狼人杀（白狼王、狼人、预言家、女巫、猎人、守卫、野孩子）——Node.js 后端 + 单文件前端，Render 可部署。",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.5"
+  }
+}
